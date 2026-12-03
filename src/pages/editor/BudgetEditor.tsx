@@ -64,7 +64,7 @@ export default function BudgetEditor() {
           <span className="text-sm italic text-slate-500">“{approval.comment}”</span>
         )}
         <span className="ml-auto flex gap-2">
-          {budget.isCompiler && (status === 'draft' || status === 'rejected') && (
+          {cycle.status === 'open' && budget.isCompiler && (status === 'draft' || status === 'rejected') && (
             <button
               onClick={() => void submit()}
               disabled={busy}
@@ -73,7 +73,7 @@ export default function BudgetEditor() {
               Submit for approval
             </button>
           )}
-          {budget.isApprover && status === 'submitted' && (
+          {cycle.status === 'open' && budget.isApprover && status === 'submitted' && (
             <>
               <button
                 onClick={() => decide(true)}
@@ -91,7 +91,7 @@ export default function BudgetEditor() {
               </button>
             </>
           )}
-          {status === 'approved' && budget.isApprover && (
+          {cycle.status === 'open' && status === 'approved' && budget.isApprover && (
             <button
               onClick={() => void reopen()}
               disabled={busy}
@@ -103,7 +103,12 @@ export default function BudgetEditor() {
         </span>
       </div>
       {actionError && <p className="mb-2 text-sm text-red-600">{actionError}</p>}
-      {!budget.canEdit && budget.isCompiler && (status === 'submitted' || status === 'approved') && (
+      {cycle.status === 'closed' && (
+        <p className="mb-2 rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">
+          🔒 The {cycle.name} budget is locked. Figures are final and view-only.
+        </p>
+      )}
+      {cycle.status === 'open' && !budget.canEdit && budget.isCompiler && (status === 'submitted' || status === 'approved') && (
         <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
           This budget is {status} and locked for editing.
         </p>

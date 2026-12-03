@@ -58,13 +58,13 @@ export function useBudget(ccCode: string | undefined): BudgetCtx {
       setError(null)
       try {
         const [cycRes, ccRes, accRes] = await Promise.all([
-          supabase.from('budget_cycles').select('*').eq('status', 'open')
+          supabase.from('budget_cycles').select('*')
             .order('fy_year', { ascending: false }).limit(1).maybeSingle(),
           supabase.from('budget_cost_centres').select('*').eq('code', ccCode).maybeSingle(),
           supabase.from('budget_accounts').select('*').order('sort_order'),
         ])
         if (cancelled) return
-        if (!cycRes.data) throw new Error('No open budget cycle found')
+        if (!cycRes.data) throw new Error('No budget cycle found')
         if (!ccRes.data) throw new Error(`Cost centre ${ccCode} not found or not accessible`)
         const ccRow = ccRes.data as CostCentre
         setCycle(cycRes.data as Cycle)

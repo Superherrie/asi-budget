@@ -93,9 +93,9 @@ export default function ImportAdmin() {
       const ccMap = new Map((ccs ?? []).map((c) => [String(c.code).toUpperCase(), c.id as number]))
       const { data: accs } = await supabase.from('budget_accounts').select('id, code')
       const accMap = new Map((accs ?? []).map((a) => [String(a.code), a.id as number]))
-      const { data: cyc } = await supabase.from('budget_cycles').select('*').eq('status', 'open')
+      const { data: cyc } = await supabase.from('budget_cycles').select('*')
         .order('fy_year', { ascending: false }).limit(1).maybeSingle()
-      if ((kind === 'employees' || kind === 'payroll') && !cyc) throw new Error('No open budget cycle')
+      if ((kind === 'employees' || kind === 'payroll') && !cyc) throw new Error('No budget cycle')
 
       // ---- Payroll file: emp_no,first_name,surname,company,branch,category,position,date_employed,monthly_ctc,annual_ctc
       if (kind === 'payroll') {
