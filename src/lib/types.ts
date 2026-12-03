@@ -31,6 +31,9 @@ export interface Cycle {
   name: string
   fy_year: number
   status: 'open' | 'closed'
+  kind: 'budget' | 'forecast'
+  base_cycle_id: number | null
+  actuals_through: number | null
 }
 
 export type AccountSection =

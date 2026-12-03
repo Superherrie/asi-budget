@@ -3,10 +3,11 @@ import MonthGrid, { type CellUpdate, type GridRow } from '../../components/Month
 import { monthLabels, monthLabel } from '../../lib/months'
 import { monthsOf, monthCols } from '../../hooks/useBudget'
 import { supabase } from '../../lib/supabase'
-import type { CostCentre, Cycle } from '../../lib/types'
+import { useCycle } from '../../context/CycleContext'
+import type { CostCentre } from '../../lib/types'
 
 export default function HoAllocationAdmin() {
-  const [cycle, setCycle] = useState<Cycle | null>(null)
+  const { cycle } = useCycle()
   const [branches, setBranches] = useState<CostCentre[]>([])
   const [alloc, setAlloc] = useState<Map<number, number[]>>(new Map()) // cost_centre_id -> months
   const [actuals, setActuals] = useState<Map<number, number[]>>(new Map()) // Admin Fee FY2026 actuals
@@ -18,17 +19,17 @@ export default function HoAllocationAdmin() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
+    const cyc = cycle
+    if (!cyc) { setLoaded(true); return }
+    setLoaded(false)
+    let cancelled = false
     void (async () => {
-      const cyc = (await supabase.from('budget_cycles').select('*')
-        .order('fy_year', { ascending: false }).limit(1).maybeSingle()).data as Cycle | null
-      if (!cyc) { setLoaded(true); return }
-      setCycle(cyc)
       const feeAcc = (await supabase.from('budget_accounts').select('id').eq('code', '400000').maybeSingle()).data
       const [ccRes, allocRes, actRes] = await Promise.all([
         supabase.from('budget_cost_centres').select('*').eq('type', 'branch').eq('active', true).order('code'),
         supabase.from('budget_ho_allocations').select('*').eq('cycle_id', cyc.id),
         feeAcc
-          ? supabase.from('budget_actuals').select('*').eq('fy_year', 2026).eq('account_id', feeAcc.id)
+          ? supabase.from('budget_actuals').select('*').eq('fy_year', cyc.fy_year - 1).eq('account_id', feeAcc.id)
           : Promise.resolve({ data: [] as Record<string, unknown>[] }),
       ])
       setBranches((ccRes.data as CostCentre[]) ?? [])
@@ -42,14 +43,16 @@ export default function HoAllocationAdmin() {
         am.set(r.cost_centre_id as number, months)
         for (let i = 11; i >= 0; i--) if (months[i] !== 0) { idx = Math.max(idx, i); break }
       }
+      if (cancelled) return
       setActuals(am)
       setLastIdx(idx)
       setLoaded(true)
     })()
-  }, [])
+    return () => { cancelled = true }
+  }, [cycle])
 
   if (!loaded) return <div className="text-slate-500">Loading allocation…</div>
-  if (!cycle) return <div className="text-slate-500">No open budget cycle.</div>
+  if (!cycle) return <div className="text-slate-500">No budget cycle selected.</div>
 
   function flush() {
     if (!cycle) return

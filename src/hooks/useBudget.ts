@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../context/AuthContext'
+import { useCycle } from '../context/CycleContext'
 import { MONTH_KEYS } from '../lib/months'
 import type { Account, Approval, CostCentre, Cycle } from '../lib/types'
 
@@ -31,6 +32,7 @@ export interface BudgetCtx {
 
 export function useBudget(ccCode: string | undefined): BudgetCtx {
   const { profile, assignments } = useAuth()
+  const { cycle: selCycle, loading: cyclesLoading } = useCycle()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [cycle, setCycle] = useState<Cycle | null>(null)
@@ -52,29 +54,28 @@ export function useBudget(ccCode: string | undefined): BudgetCtx {
 
   useEffect(() => {
     if (!ccCode) return
+    if (cyclesLoading) return
     let cancelled = false
     void (async () => {
       setLoading(true)
       setError(null)
       try {
-        const [cycRes, ccRes, accRes] = await Promise.all([
-          supabase.from('budget_cycles').select('*')
-            .order('fy_year', { ascending: false }).limit(1).maybeSingle(),
+        if (!selCycle) throw new Error('No budget cycle found')
+        const [ccRes, accRes] = await Promise.all([
           supabase.from('budget_cost_centres').select('*').eq('code', ccCode).maybeSingle(),
           supabase.from('budget_accounts').select('*').order('sort_order'),
         ])
         if (cancelled) return
-        if (!cycRes.data) throw new Error('No budget cycle found')
         if (!ccRes.data) throw new Error(`Cost centre ${ccCode} not found or not accessible`)
         const ccRow = ccRes.data as CostCentre
-        setCycle(cycRes.data as Cycle)
+        setCycle(selCycle)
         setCc(ccRow)
         setAccounts((accRes.data as Account[]) ?? [])
 
         const [actRes, apprRes] = await Promise.all([
           supabase.from('budget_actuals').select('*').eq('cost_centre_id', ccRow.id),
           supabase.from('budget_approvals').select('*')
-            .eq('cycle_id', (cycRes.data as Cycle).id).eq('cost_centre_id', ccRow.id).maybeSingle(),
+            .eq('cycle_id', selCycle.id).eq('cost_centre_id', ccRow.id).maybeSingle(),
         ])
         if (cancelled) return
         const map = new Map<number, Map<number, number[]>>()
@@ -94,7 +95,7 @@ export function useBudget(ccCode: string | undefined): BudgetCtx {
     return () => {
       cancelled = true
     }
-  }, [ccCode])
+  }, [ccCode, selCycle, cyclesLoading])
 
   const isCompiler = !!cc && (profile?.is_admin ||
     assignments.some((a) => a.cost_centre_id === cc.id && a.role === 'compiler'))

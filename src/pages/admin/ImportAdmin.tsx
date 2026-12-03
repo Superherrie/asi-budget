@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react'
 import { supabase } from '../../lib/supabase'
 import { monthCols } from '../../hooks/useBudget'
+import { useCycle } from '../../context/CycleContext'
 import { parseAmount } from '../../lib/format'
 
 type Kind = 'payroll' | 'employees' | 'vehicles' | 'customers' | 'teams'
@@ -65,6 +66,7 @@ function parseCsv(text: string): string[][] {
 }
 
 export default function ImportAdmin() {
+  const { cycle } = useCycle()
   const [kind, setKind] = useState<Kind>('payroll')
   const [text, setText] = useState('')
   const [fileName, setFileName] = useState('')
@@ -93,9 +95,8 @@ export default function ImportAdmin() {
       const ccMap = new Map((ccs ?? []).map((c) => [String(c.code).toUpperCase(), c.id as number]))
       const { data: accs } = await supabase.from('budget_accounts').select('id, code')
       const accMap = new Map((accs ?? []).map((a) => [String(a.code), a.id as number]))
-      const { data: cyc } = await supabase.from('budget_cycles').select('*')
-        .order('fy_year', { ascending: false }).limit(1).maybeSingle()
-      if ((kind === 'employees' || kind === 'payroll') && !cyc) throw new Error('No budget cycle')
+      const cyc = cycle
+      if ((kind === 'employees' || kind === 'payroll') && !cyc) throw new Error('No budget cycle selected')
 
       // ---- Payroll file: emp_no,first_name,surname,company,branch,category,position,date_employed,monthly_ctc,annual_ctc
       if (kind === 'payroll') {
@@ -189,6 +190,11 @@ export default function ImportAdmin() {
       <p className="text-sm text-slate-500">
         Pre-populate budget detail by <b>uploading a CSV file</b>, or pasting CSV data (straight from Excel:
         select columns, copy, paste here — then replace tabs with commas, or export as CSV).
+      </p>
+      <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+        Importing into cycle: <b>{cycle ? cycle.name : 'none selected'}</b>
+        {cycle?.status === 'closed' && <span className="text-red-600"> — this cycle is locked; imports will be rejected.</span>}
+        {' '}Switch cycles from the header selector.
       </p>
       <div className="flex items-center gap-2">
         <select value={kind} onChange={(e) => { setKind(e.target.value as Kind); setLog([]) }}

@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useCycle } from '../context/CycleContext'
 import { supabase } from '../lib/supabase'
-import type { Approval, Cycle } from '../lib/types'
+import type { Approval } from '../lib/types'
 import StatusBadge from '../components/StatusBadge'
 
 export default function Dashboard() {
   const { profile, assignments, costCentres } = useAuth()
-  const [cycle, setCycle] = useState<Cycle | null>(null)
+  const { cycle } = useCycle()
   const [approvals, setApprovals] = useState<Approval[]>([])
 
   const myCcIds = profile?.is_admin
@@ -15,23 +16,17 @@ export default function Dashboard() {
     : [...new Set(assignments.map((a) => a.cost_centre_id))]
 
   useEffect(() => {
+    if (!cycle) { setApprovals([]); return }
+    let cancelled = false
     void (async () => {
-      const { data: cyc } = await supabase
-        .from('budget_cycles')
+      const { data: app } = await supabase
+        .from('budget_approvals')
         .select('*')
-        .order('fy_year', { ascending: false })
-        .limit(1)
-        .maybeSingle()
-      setCycle((cyc as Cycle) ?? null)
-      if (cyc) {
-        const { data: app } = await supabase
-          .from('budget_approvals')
-          .select('*')
-          .eq('cycle_id', (cyc as Cycle).id)
-        setApprovals((app as Approval[]) ?? [])
-      }
+        .eq('cycle_id', cycle.id)
+      if (!cancelled) setApprovals((app as Approval[]) ?? [])
     })()
-  }, [])
+    return () => { cancelled = true }
+  }, [cycle])
 
   const myCcs = costCentres.filter((c) => myCcIds.includes(c.id))
 
@@ -47,7 +42,7 @@ export default function Dashboard() {
     <div>
       <div className="mb-4 flex items-baseline gap-3">
         <h1 className="text-xl font-semibold text-sky-950">My Cost Centres</h1>
-        <span className="text-sm text-slate-500">{cycle ? `Budget cycle: ${cycle.name}` : 'No open budget cycle'}</span>
+        <span className="text-sm text-slate-500">{cycle ? `Cycle: ${cycle.name}${cycle.status === 'closed' ? ' (locked)' : ''}` : 'No budget cycle'}</span>
       </div>
       {myCcs.length === 0 && (
         <p className="text-slate-500">

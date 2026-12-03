@@ -8,7 +8,8 @@ import { fmt, fmtPct } from '../lib/format'
 import { supabase } from '../lib/supabase'
 import { monthsOf } from '../hooks/useBudget'
 import { useAuth } from '../context/AuthContext'
-import type { Account, Approval, ApprovalStatus, Cycle } from '../lib/types'
+import { useCycle } from '../context/CycleContext'
+import type { Account, Approval, ApprovalStatus } from '../lib/types'
 
 type CcValues = Map<number, Map<number, number[]>> // cc -> account -> months
 type Row = Record<string, unknown>
@@ -48,7 +49,7 @@ function totalsFor(accounts: Account[], values: Map<number, number[]>) {
 
 export default function CompanyView() {
   const { costCentres } = useAuth()
-  const [cycle, setCycle] = useState<Cycle | null>(null)
+  const { cycle } = useCycle()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [budgetByCc, setBudgetByCc] = useState<CcValues>(new Map())
   const [actualsByFy, setActualsByFy] = useState<Map<number, Map<number, number[]>>>(new Map())
@@ -59,11 +60,11 @@ export default function CompanyView() {
   const [excludedIds, setExcludedIds] = useState<Set<number>>(new Set())
 
   useEffect(() => {
+    const cyc = cycle
+    if (!cyc) { setLoaded(true); return }
+    setLoaded(false)
+    let cancelled = false
     void (async () => {
-      const cyc = (await supabase.from('budget_cycles').select('*')
-        .order('fy_year', { ascending: false }).limit(1).maybeSingle()).data as Cycle | null
-      if (!cyc) { setLoaded(true); return }
-      setCycle(cyc)
       const [accRes, apprRes, demoRes, viewRows, actRows] = await Promise.all([
         supabase.from('budget_accounts').select('*').order('sort_order'),
         supabase.from('budget_approvals').select('*').eq('cycle_id', cyc.id),
@@ -72,6 +73,7 @@ export default function CompanyView() {
         fetchAllRows((from, to) => supabase.from('budget_statement_lines').select('*').eq('cycle_id', cyc.id).range(from, to)),
         fetchAllRows((from, to) => supabase.from('budget_actuals').select('*').range(from, to)),
       ])
+      if (cancelled) return
       const excluded = new Set<number>(((demoRes.data ?? []) as { id: number }[]).map((r) => r.id))
       setExcludedIds(excluded)
       setAccounts((accRes.data as Account[]) ?? [])
@@ -94,11 +96,13 @@ export default function CompanyView() {
         const cur = m.get(r.account_id as number)
         m.set(r.account_id as number, cur ? cur.map((v, i) => v + months[i]) : months)
       }
+      if (cancelled) return
       setActualsByFy(act)
       setApprovals((apprRes.data as Approval[]) ?? [])
       setLoaded(true)
     })()
-  }, [])
+    return () => { cancelled = true }
+  }, [cycle])
 
   const statusOf = (ccId: number): ApprovalStatus =>
     approvals.find((a) => a.cost_centre_id === ccId)?.status ?? 'draft'

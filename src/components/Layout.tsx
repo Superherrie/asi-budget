@@ -1,5 +1,7 @@
 import { NavLink, Outlet, Navigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { CycleProvider } from '../context/CycleContext'
+import CycleSwitcher from './CycleSwitcher'
 import ChangePassword from '../pages/ChangePassword'
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -16,6 +18,7 @@ export default function Layout() {
   if (!session) return <Navigate to="/login" replace />
 
   return (
+    <CycleProvider>
     <div className="min-h-screen flex flex-col">
       <header className="relative overflow-hidden bg-brand-navy text-white">
         {/* brand motifs from the sign-in page: teal spiral top-right, pink wave lower right, both bleeding off-canvas */}
@@ -38,6 +41,7 @@ export default function Layout() {
               {profile?.is_admin && <NavLink to="/admin" className={linkClass}>Admin</NavLink>}
             </nav>
             <div className="ml-auto flex shrink-0 items-center gap-2 text-sm text-sky-200 sm:gap-3">
+              <CycleSwitcher />
               <span className="hidden sm:inline">{profile?.full_name || session.user.email}</span>
               {!profile?.must_change_password && (
                 <NavLink to="/change-password" className="rounded-md border border-sky-700 px-2 py-1 hover:bg-sky-800">
@@ -69,5 +73,6 @@ export default function Layout() {
         </div>
       </footer>
     </div>
+    </CycleProvider>
   )
 }
