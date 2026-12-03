@@ -3,6 +3,7 @@ import { computeStatement } from '../../lib/statement'
 import { fmt, fmtPct } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import { monthsOf, type BudgetCtx } from '../../hooks/useBudget'
+import { blendForecast, forecastThrough } from '../../lib/forecast'
 import type { Account } from '../../lib/types'
 
 /** Collapse 12-month values to a single yearly slot, run the statement, and
@@ -79,8 +80,16 @@ export default function SummaryTab({ budget }: { budget: BudgetCtx }) {
   }, [cycle, cc])
 
   const prevFy = (cycle?.fy_year ?? 2027) - 1
+  const n = forecastThrough(cycle)
+  const colLabel = n > 0 ? 'Forecast' : 'Budget'
+  // For a forecast cycle the right-hand column is the full-year forecast =
+  // actuals for the elapsed months + the forecast detail for the rest.
+  const blended = useMemo(
+    () => blendForecast(n, budgetVals, actuals.get(cycle?.fy_year ?? 0)),
+    [n, budgetVals, actuals, cycle],
+  )
   const actual = useMemo(() => yearlyByLine(accounts, actuals.get(prevFy)), [accounts, actuals, prevFy])
-  const budgeted = useMemo(() => yearlyByLine(accounts, budgetVals), [accounts, budgetVals])
+  const budgeted = useMemo(() => yearlyByLine(accounts, blended), [accounts, blended])
 
   if (!cycle || !cc) return null
   if (!loaded) return <div className="text-slate-500">Loading summary…</div>
@@ -88,8 +97,9 @@ export default function SummaryTab({ budget }: { budget: BudgetCtx }) {
   return (
     <div>
       <p className="mb-3 text-sm text-slate-500">
-        High-level performance for <b>{cc.name}</b> — {prevFy - 1}/{String(prevFy).slice(2)} actual vs {' '}
-        {cycle.name} budget. A positive change is favourable (more revenue / profit or lower cost).
+        High-level performance for <b>{cc.name}</b> — FY{prevFy} actual vs {cycle.name} {colLabel.toLowerCase()}.
+        {n > 0 && ` The ${colLabel.toLowerCase()} is actuals for the first ${n} month${n > 1 ? 's' : ''} plus your forecast for the rest.`}
+        {' '}A positive change is favourable (more revenue / profit or lower cost).
       </p>
       <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
         <table className="w-full min-w-[36rem] text-sm">
@@ -97,7 +107,7 @@ export default function SummaryTab({ budget }: { budget: BudgetCtx }) {
             <tr className="border-b border-slate-200 bg-sky-50 text-sky-900">
               <th className="px-3 py-2 text-left font-semibold">Metric</th>
               <th className="px-3 py-2 text-right font-semibold">FY{prevFy} Actual</th>
-              <th className="px-3 py-2 text-right font-semibold">{cycle.name} Budget</th>
+              <th className="px-3 py-2 text-right font-semibold">{cycle.name} {colLabel}</th>
               <th className="px-3 py-2 text-right font-semibold">Change</th>
               <th className="px-3 py-2 text-right font-semibold">Change %</th>
             </tr>

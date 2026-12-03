@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabase'
 import { monthsOf } from '../hooks/useBudget'
 import { useAuth } from '../context/AuthContext'
 import { useCycle } from '../context/CycleContext'
+import { blendForecast, forecastThrough } from '../lib/forecast'
 import type { Account, Approval, ApprovalStatus } from '../lib/types'
 
 type CcValues = Map<number, Map<number, number[]>> // cc -> account -> months
@@ -52,6 +53,7 @@ export default function CompanyView() {
   const { cycle } = useCycle()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [budgetByCc, setBudgetByCc] = useState<CcValues>(new Map())
+  const [actualByCc, setActualByCc] = useState<CcValues>(new Map())
   const [actualsByFy, setActualsByFy] = useState<Map<number, Map<number, number[]>>>(new Map())
   const [approvals, setApprovals] = useState<Approval[]>([])
   const [filter, setFilter] = useState<'all' | 'submitted' | 'approved'>('all')
@@ -87,17 +89,26 @@ export default function CompanyView() {
       setBudgetByCc(byCc)
       // company-wide actuals summed per FY per account (demo excluded)
       const act = new Map<number, Map<number, number[]>>()
+      // per-cost-centre actuals for THIS cycle's FY — needed to blend a forecast
+      const perCc = new Map<number, Map<number, number[]>>()
       for (const r of actRows) {
-        if (excluded.has(r.cost_centre_id as number)) continue
+        const ccId = r.cost_centre_id as number
+        if (excluded.has(ccId)) continue
         const fy = r.fy_year as number
+        const accId = r.account_id as number
+        const months = monthsOf(r)
         if (!act.has(fy)) act.set(fy, new Map())
         const m = act.get(fy)!
-        const months = monthsOf(r)
-        const cur = m.get(r.account_id as number)
-        m.set(r.account_id as number, cur ? cur.map((v, i) => v + months[i]) : months)
+        const cur = m.get(accId)
+        m.set(accId, cur ? cur.map((v, i) => v + months[i]) : months)
+        if (fy === cyc.fy_year) {
+          let cm = perCc.get(ccId); if (!cm) { cm = new Map(); perCc.set(ccId, cm) }
+          cm.set(accId, months)
+        }
       }
       if (cancelled) return
       setActualsByFy(act)
+      setActualByCc(perCc)
       setApprovals((apprRes.data as Approval[]) ?? [])
       setLoaded(true)
     })()
@@ -119,28 +130,40 @@ export default function CompanyView() {
     [costCentres, filter, approvals, excludedIds],
   )
 
+  // For a forecast cycle, show each branch as actuals (elapsed months) + forecast.
+  const fcN = forecastThrough(cycle)
+  const displayByCc = useMemo(() => {
+    if (fcN <= 0) return budgetByCc
+    const out: CcValues = new Map()
+    const ccIds = new Set<number>([...budgetByCc.keys(), ...actualByCc.keys()])
+    for (const ccId of ccIds) {
+      out.set(ccId, blendForecast(fcN, budgetByCc.get(ccId) ?? new Map(), actualByCc.get(ccId)))
+    }
+    return out
+  }, [fcN, budgetByCc, actualByCc])
+
   const companyValues = useMemo(() => {
     const sum = new Map<number, number[]>()
     for (const cc of includedCcs) {
-      for (const [accId, months] of budgetByCc.get(cc.id) ?? []) {
+      for (const [accId, months] of displayByCc.get(cc.id) ?? []) {
         const cur = sum.get(accId)
         sum.set(accId, cur ? cur.map((v, i) => v + months[i]) : [...months])
       }
     }
     return sum
-  }, [includedCcs, budgetByCc])
+  }, [includedCcs, displayByCc])
 
   const stmt = useMemo(() => computeStatement(accounts, companyValues), [accounts, companyValues])
   const ctx25 = useMemo(() => totalsFor(accounts, actualsByFy.get(2025) ?? new Map()), [accounts, actualsByFy])
   const ctx26 = useMemo(() => totalsFor(accounts, actualsByFy.get(2026) ?? new Map()), [accounts, actualsByFy])
 
   const perCcTotals = useMemo(
-    () => new Map(includedCcs.map((cc) => [cc.id, totalsFor(accounts, budgetByCc.get(cc.id) ?? new Map())])),
-    [includedCcs, accounts, budgetByCc],
+    () => new Map(includedCcs.map((cc) => [cc.id, totalsFor(accounts, displayByCc.get(cc.id) ?? new Map())])),
+    [includedCcs, accounts, displayByCc],
   )
 
   if (!loaded) return <div className="text-slate-500">Loading company view…</div>
-  if (!cycle) return <div className="text-slate-500">No open budget cycle.</div>
+  if (!cycle) return <div className="text-slate-500">No budget cycle selected.</div>
 
   const rows: GridRow[] = stmt.map((line) => ({
     key: line.key,
@@ -191,6 +214,11 @@ export default function CompanyView() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold text-sky-950">Company View — {cycle.name}</h1>
+        {fcN > 0 && (
+          <span className="rounded-md bg-amber-100 px-2 py-1 text-xs font-medium text-amber-800">
+            Forecast — first {fcN} month{fcN > 1 ? 's' : ''} actual, remainder forecast
+          </span>
+        )}
         <select
           value={filter}
           onChange={(e) => setFilter(e.target.value as typeof filter)}

@@ -1,7 +1,21 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 import { useCycle } from '../../context/CycleContext'
 import { cycleLabel } from '../../components/CycleSwitcher'
+import { monthLabel, MONTH_KEYS } from '../../lib/months'
+
+// Latest month (1..12, FY basis: 1=Jul) with any posted revenue actual for a FY.
+async function detectActualsThrough(fyYear: number): Promise<number> {
+  const { data: accs } = await supabase.from('budget_accounts').select('id').eq('section', 'sales')
+  const ids = (accs ?? []).map((a) => a.id as number)
+  if (!ids.length) return 0
+  const { data } = await supabase.from('budget_actuals').select('*').eq('fy_year', fyYear).in('account_id', ids)
+  let n = 0
+  for (const r of (data ?? []) as Record<string, unknown>[]) {
+    for (let i = 11; i >= 0; i--) if (Number(r[MONTH_KEYS[i]]) || 0) { n = Math.max(n, i + 1); break }
+  }
+  return n
+}
 
 export default function CyclesAdmin() {
   const { cycles, cycle, setCycleId, reload } = useCycle()
@@ -15,6 +29,17 @@ export default function CyclesAdmin() {
   const [fyYear, setFyYear] = useState<number>((cycles[0]?.fy_year ?? new Date().getFullYear()) + 1)
   const [cloneFrom, setCloneFrom] = useState<number | ''>(budgets[0]?.id ?? '')
   const [uplift, setUplift] = useState<number>(0)
+
+  // new forecast form
+  const [fcBase, setFcBase] = useState<number | ''>(budgets[0]?.id ?? '')
+  const [fcThrough, setFcThrough] = useState<number>(0)
+  const fcBaseCycle = budgets.find((c) => c.id === fcBase)
+  useEffect(() => {
+    if (!fcBaseCycle) return
+    let cancelled = false
+    void detectActualsThrough(fcBaseCycle.fy_year).then((n) => { if (!cancelled) setFcThrough(n) })
+    return () => { cancelled = true }
+  }, [fcBaseCycle])
 
   async function run<T>(fn: () => Promise<T>, ok: string) {
     setBusy(true); setErr(null); setMsg(null)
@@ -40,6 +65,19 @@ export default function CyclesAdmin() {
       if (typeof data === 'number') setCycleId(data)
       setName('')
     }, 'New cycle created and selected.')
+
+  const createForecast = () =>
+    run(async () => {
+      if (!fcBaseCycle) throw new Error('Pick a base budget to forecast from.')
+      if (fcThrough < 1) throw new Error('No actuals posted yet for that year — nothing to base a forecast on.')
+      const nm = `${fcBaseCycle.name} Forecast ${monthLabel(fcBaseCycle.fy_year, fcThrough - 1)}`
+      const { data, error } = await supabase.rpc('budget_create_cycle', {
+        p_name: nm, p_fy_year: fcBaseCycle.fy_year, p_kind: 'forecast',
+        p_clone_from: fcBaseCycle.id, p_uplift: 0, p_actuals_through: fcThrough,
+      })
+      if (error) throw new Error(error.message)
+      if (typeof data === 'number') setCycleId(data)
+    }, 'Forecast created and selected.')
 
   return (
     <div className="space-y-6">
@@ -113,6 +151,39 @@ export default function CyclesAdmin() {
         <p className="mt-2 text-xs text-slate-500">
           Cloning copies every branch's staff, vehicles, revenue lines, capex and overheads at the same amounts
           (× the uplift), as a starting point you then adjust. Customers, teams and vehicles are shared, so they are not duplicated.
+        </p>
+      </div>
+
+      <div className="max-w-xl rounded-lg border border-slate-300 bg-white p-4">
+        <h2 className="mb-3 text-sm font-semibold text-sky-950">Create a rolling forecast</h2>
+        <div className="grid grid-cols-2 gap-3 text-sm">
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-500">Base budget</span>
+            <select value={fcBase} onChange={(e) => setFcBase(e.target.value === '' ? '' : Number(e.target.value))}
+              className="rounded border border-slate-300 bg-white px-2 py-1">
+              <option value="">Select…</option>
+              {budgets.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-slate-500">Actuals through</span>
+            <select value={fcThrough} onChange={(e) => setFcThrough(Number(e.target.value))}
+              className="rounded border border-slate-300 bg-white px-2 py-1">
+              <option value={0}>None</option>
+              {fcBaseCycle && Array.from({ length: 12 }, (_, i) => i + 1).map((mn) => (
+                <option key={mn} value={mn}>{monthLabel(fcBaseCycle.fy_year, mn - 1)} ({mn} mo)</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <button onClick={() => void createForecast()} disabled={busy || !fcBaseCycle}
+          className="mt-3 rounded-md bg-sky-800 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-700 disabled:opacity-50">
+          {busy ? 'Working…' : 'Create forecast'}
+        </button>
+        <p className="mt-2 text-xs text-slate-500">
+          A forecast clones the base budget for the same year. In the Summary and Company views the first
+          <b> {fcThrough || '—'}</b> month{fcThrough === 1 ? '' : 's'} show as actuals and the rest as your forecast.
+          Edit the remaining months on each branch's tabs. (Latest payroll / fleet / cell-phone refresh is a separate step.)
         </p>
       </div>
 
