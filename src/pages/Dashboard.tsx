@@ -19,7 +19,6 @@ export default function Dashboard() {
       const { data: cyc } = await supabase
         .from('budget_cycles')
         .select('*')
-        .eq('status', 'open')
         .order('fy_year', { ascending: false })
         .limit(1)
         .maybeSingle()

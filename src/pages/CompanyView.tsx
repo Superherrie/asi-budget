@@ -60,7 +60,7 @@ export default function CompanyView() {
 
   useEffect(() => {
     void (async () => {
-      const cyc = (await supabase.from('budget_cycles').select('*').eq('status', 'open')
+      const cyc = (await supabase.from('budget_cycles').select('*')
         .order('fy_year', { ascending: false }).limit(1).maybeSingle()).data as Cycle | null
       if (!cyc) { setLoaded(true); return }
       setCycle(cyc)
