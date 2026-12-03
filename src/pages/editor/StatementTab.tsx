@@ -5,6 +5,7 @@ import { computeStatement } from '../../lib/statement'
 import { monthLabels } from '../../lib/months'
 import { supabase } from '../../lib/supabase'
 import { monthsOf, monthCols, type BudgetCtx } from '../../hooks/useBudget'
+import { blendForecast, forecastThrough } from '../../lib/forecast'
 import type { Account } from '../../lib/types'
 
 /** Yearly figures per statement line, computed by running the statement over
@@ -84,7 +85,14 @@ export default function StatementTab({ budget }: { budget: BudgetCtx }) {
     }
     return m
   }, [direct, detailAdd])
-  const stmt = useMemo(() => computeStatement(accounts, merged), [accounts, merged])
+  // On a forecast, the elapsed months (1..n) show this year's actuals; the rest
+  // keep the forecast detail. Budget cycles (n=0) are unchanged.
+  const nActual = forecastThrough(cycle)
+  const effective = useMemo(
+    () => blendForecast(nActual, merged, actuals.get(cycle?.fy_year ?? 0)),
+    [nActual, merged, actuals, cycle],
+  )
+  const stmt = useMemo(() => computeStatement(accounts, effective), [accounts, effective])
   const ctx25 = useMemo(() => totalsByLine(accounts, actuals.get(2025)), [accounts, actuals])
   const ctx26 = useMemo(() => totalsByLine(accounts, actuals.get(2026)), [accounts, actuals])
   const fy26 = actuals.get(2026)
@@ -225,6 +233,7 @@ export default function StatementTab({ budget }: { budget: BudgetCtx }) {
         comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'statement' }}
         readOnly={!canEdit}
         latestActualIdx={latestActualIdx}
+        editFromMonth={nActual}
         onChange={onChange}
         toolbarExtra={
           <span className={`text-xs ${saveState === 'error' ? 'text-red-600' : 'text-slate-400'}`}>

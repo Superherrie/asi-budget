@@ -39,6 +39,8 @@ interface Props {
   readOnly?: boolean
   /** Index of the last month of fillBasis that contains actuals (0-11). */
   latestActualIdx?: number
+  /** Months before this index (0-11) are actuals on a forecast — shown read-only. */
+  editFromMonth?: number
   onChange?: (updates: CellUpdate[]) => void
   labelHeader?: string
   /** Width of the sticky label column (CSS length). Widen it for rich labels. */
@@ -73,7 +75,7 @@ const labelStyles: Record<GridRowKind, string> = {
 
 export default function MonthGrid({
   rows, monthHeaders, contextHeaders = [], readOnly = false,
-  latestActualIdx = 11, onChange, labelHeader = '', labelWidth = '13rem', toolbarExtra, comments,
+  latestActualIdx = 11, editFromMonth = 0, onChange, labelHeader = '', labelWidth = '13rem', toolbarExtra, comments,
 }: Props) {
   const labelCol = { width: labelWidth, minWidth: labelWidth, maxWidth: labelWidth }
 
@@ -134,6 +136,11 @@ export default function MonthGrid({
     (r: number) => !readOnly && !!rows[r]?.values && !rows[r]?.readOnly,
     [rows, readOnly],
   )
+  // On a forecast the elapsed months (before editFromMonth) show actuals and are read-only.
+  const cellEditable = useCallback(
+    (r: number, c: number) => isEditable(r) && c >= editFromMonth,
+    [isEditable, editFromMonth],
+  )
 
   const selRect = useMemo(() => {
     if (!sel) return null
@@ -174,7 +181,7 @@ export default function MonthGrid({
   }
 
   function startEdit(r: number, c: number, initial?: string) {
-    if (!isEditable(r)) return
+    if (!cellEditable(r, c)) return
     const cur = rows[r].values![c]
     // cost rows are edited as positive magnitudes
     const shown = rows[r].costRow ? Math.abs(cur) : cur
@@ -216,7 +223,7 @@ export default function MonthGrid({
         for (let r = selRect.r1; r <= selRect.r2; r++) {
           if (!isEditable(r)) continue
           const val = rows[r].costRow ? -Math.abs(v) : v
-          for (let c = selRect.c1; c <= selRect.c2; c++) updates.push({ rowKey: rows[r].key, monthIdx: c, value: val })
+          for (let c = selRect.c1; c <= selRect.c2; c++) if (cellEditable(r, c)) updates.push({ rowKey: rows[r].key, monthIdx: c, value: val })
         }
       }
     } else {
@@ -226,7 +233,7 @@ export default function MonthGrid({
         if (r >= rows.length) break
         line.forEach((v, j) => {
           const c = start.c + j
-          if (v !== null && c <= 11) updates.push({ rowKey: rows[r].key, monthIdx: c, value: rows[r].costRow ? -Math.abs(v) : v })
+          if (v !== null && c <= 11 && cellEditable(r, c)) updates.push({ rowKey: rows[r].key, monthIdx: c, value: rows[r].costRow ? -Math.abs(v) : v })
         })
         r++
       }
@@ -261,7 +268,7 @@ export default function MonthGrid({
       const updates: CellUpdate[] = []
       for (let rr = selRect.r1; rr <= selRect.r2; rr++) {
         if (!isEditable(rr)) continue
-        for (let cc = selRect.c1; cc <= selRect.c2; cc++) updates.push({ rowKey: rows[rr].key, monthIdx: cc, value: 0 })
+        for (let cc = selRect.c1; cc <= selRect.c2; cc++) if (cellEditable(rr, cc)) updates.push({ rowKey: rows[rr].key, monthIdx: cc, value: 0 })
       }
       if (updates.length) onChange(updates)
       return
@@ -288,7 +295,7 @@ export default function MonthGrid({
       if (!isEditable(r)) continue
       const vals = maker(rows[r])
       if (!vals) continue
-      vals.forEach((v, c) => updates.push({ rowKey: rows[r].key, monthIdx: c, value: Math.round(v * 100) / 100 }))
+      vals.forEach((v, c) => { if (cellEditable(r, c)) updates.push({ rowKey: rows[r].key, monthIdx: c, value: Math.round(v * 100) / 100 }) })
     }
     if (updates.length) onChange(updates)
     containerRef.current?.focus()
@@ -433,19 +440,20 @@ export default function MonthGrid({
                     <>
                       {Array.from({ length: 12 }).map((_, c) => {
                         const editable = isEditable(r)
+                        const editHere = cellEditable(r, c)
                         const isEditingCell = editing && editing.r === r && editing.c === c
                         const focused = sel && sel.focus.r === r && sel.focus.c === c
                         const note = comments ? notes.get(noteKey(row.key, c)) : undefined
                         return (
                           <td
                             key={c}
-                            title={note}
+                            title={note ?? (editable && !editHere ? 'Actual — read-only' : undefined)}
                             className={`num-cell relative border-l border-slate-100 px-1 py-1 ${
-                              editable ? 'cursor-cell' : 'text-slate-400'
-                            } ${editable && !inSel(r, c) ? 'bg-amber-50 hover:bg-amber-100' : ''} ${inSel(r, c) && editable ? 'bg-sky-100' : ''} ${
+                              editHere ? 'cursor-cell' : 'text-slate-400'
+                            } ${editable && !editHere ? 'bg-slate-50 italic' : ''} ${editHere && !inSel(r, c) ? 'bg-amber-50 hover:bg-amber-100' : ''} ${inSel(r, c) && editable ? 'bg-sky-100' : ''} ${
                               focused && editable ? 'ring-2 ring-inset ring-sky-500' : ''
                             }`}
-                            onContextMenu={editable ? (e) => openNote(row.key, c, e) : undefined}
+                            onContextMenu={editHere ? (e) => openNote(row.key, c, e) : undefined}
                             onMouseDown={(e) => {
                               if (!editable) return
                               if (editing) commitEdit()

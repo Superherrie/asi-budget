@@ -105,8 +105,8 @@ export default function BudgetEditor() {
       {actionError && <p className="mb-2 text-sm text-red-600">{actionError}</p>}
       {cycle.kind === 'forecast' && (cycle.actuals_through ?? 0) > 0 && (
         <p className="mb-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          📈 Forecast — the first {cycle.actuals_through} month{(cycle.actuals_through ?? 0) > 1 ? 's' : ''} are actuals in the
-          Summary &amp; Company roll-ups; edit the remaining months here to forecast the rest of the year.
+          📈 Forecast — the first {cycle.actuals_through} month{(cycle.actuals_through ?? 0) > 1 ? 's' : ''} show actuals (read-only);
+          edit the remaining months to forecast the rest of the year.
         </p>
       )}
       {cycle.status === 'closed' && (
