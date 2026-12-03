@@ -25,6 +25,7 @@ export default function CyclesAdmin() {
 
   // new budget cycle form
   const budgets = cycles.filter((c) => c.kind === 'budget')
+  const forecasts = cycles.filter((c) => c.kind === 'forecast')
   const [name, setName] = useState('')
   const [fyYear, setFyYear] = useState<number>((cycles[0]?.fy_year ?? new Date().getFullYear()) + 1)
   const [cloneFrom, setCloneFrom] = useState<number | ''>(budgets[0]?.id ?? '')
@@ -53,6 +54,15 @@ export default function CyclesAdmin() {
       const { error } = await supabase.rpc('budget_set_cycle_status', { p_cycle: id, p_status: status === 'open' ? 'closed' : 'open' })
       if (error) throw new Error(error.message)
     }, status === 'open' ? 'Cycle locked.' : 'Cycle unlocked.')
+
+  const deleteCycle = (c: { id: number; name: string }) => {
+    if (!window.confirm(`Delete "${c.name}" and all of its figures? This cannot be undone.`)) return
+    void run(async () => {
+      const { error } = await supabase.rpc('budget_delete_cycle', { p_cycle: c.id })
+      if (error) throw new Error(error.message)
+      if (cycle?.id === c.id) setCycleId(0)
+    }, 'Cycle deleted.')
+  }
 
   const createCycle = () =>
     run(async () => {
@@ -108,6 +118,10 @@ export default function CyclesAdmin() {
                     <button onClick={() => void toggleLock(c.id, c.status)} disabled={busy}
                       className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50">
                       {c.status === 'open' ? 'Lock' : 'Unlock'}
+                    </button>
+                    <button onClick={() => deleteCycle(c)} disabled={busy}
+                      className="ml-2 rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50">
+                      Delete
                     </button>
                   </td>
                 </tr>
@@ -183,9 +197,33 @@ export default function CyclesAdmin() {
         <p className="mt-2 text-xs text-slate-500">
           A forecast clones the base budget for the same year. In the Summary and Company views the first
           <b> {fcThrough || '—'}</b> month{fcThrough === 1 ? '' : 's'} show as actuals and the rest as your forecast.
-          Edit the remaining months on each branch's tabs. (Latest payroll / fleet / cell-phone refresh is a separate step.)
+          Edit the remaining months on each branch's tabs, or pull the latest payroll run-rate in automatically (below).
         </p>
       </div>
+
+      {forecasts.length > 0 && (
+        <div className="max-w-xl rounded-lg border border-slate-300 bg-white p-4">
+          <h2 className="mb-1 text-sm font-semibold text-sky-950">Refresh a forecast from the latest payroll</h2>
+          <p className="mb-3 text-xs text-slate-500">
+            Sets the remaining (forecast) months of every matched salary line to the latest monthly CTC from the
+            Payroll master, adds new staff and lists anyone no longer on the payroll. The payroll file lives on the
+            finance PC, so this runs there — in the <code>asi-budget</code> folder, drop <code>--apply</code> for a dry run first:
+          </p>
+          <div className="space-y-2">
+            {forecasts.map((c) => (
+              <div key={c.id} className="text-sm">
+                <div className="mb-0.5 text-slate-600">{c.name}{c.status === 'closed' && ' 🔒 (unlock first)'}</div>
+                <code className="block overflow-auto rounded bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100">
+                  node scripts/refresh-forecast.mjs {c.id} --apply
+                </code>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-slate-500">
+            Fleet running costs and cell-phones are a separate refresh (next step).
+          </p>
+        </div>
+      )}
 
       {msg && <p className="text-sm text-green-700">{msg}</p>}
       {err && <p className="text-sm text-red-600">{err}</p>}
