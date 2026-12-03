@@ -314,6 +314,11 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
   const billLabel = billPeriod
     ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(billPeriod.slice(5, 7)) - 1]} ${billPeriod.slice(2, 4)}`
     : ''
+  // On a forecast, each employee carries the latest actual salary / cell cost (captured by the refresh
+  // scripts) — shown as a read-only, distinctly-coloured reference column to forecast against.
+  const isForecast = fcN > 0
+  const actualLabel = employees.find((e) => e.actual_period)?.actual_period ?? 'Prev actual'
+  const refClass = 'bg-violet-50 font-semibold text-violet-700'
   const CATEGORY_ORDER = ['Ops Cabling', 'Sales', 'Admin', 'Ops Admin', 'Exec']
   const salaryGroups = (() => {
     const g = new Map<string, Employee[]>()
@@ -331,14 +336,20 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
     const opts = kind === 'salary' ? salaryAccounts : cellAccounts
     const rows: GridRow[] = []
     const totals = Array(12).fill(0) as number[]
-    // billed cellphone cost shown as a cost, like the other actuals columns
-    let billTotal = 0
-    const billed = (emp: Employee) => {
-      if (kind !== 'cellphone') return undefined
-      const v = cellBill.get(emp.id!)
-      if (!v) return [null]
-      billTotal += v
-      return [-v]
+    // Reference column (read-only, shown as a cost i.e. negative):
+    //  • forecast  → the employee's latest actual salary / cell (budget_employees.actual_*)
+    //  • budget    → the imported Vodacom cell bill (cellphone grid only)
+    const hasRef = isForecast || kind === 'cellphone'
+    let refTotal = 0
+    const billed = (emp: Employee): (number | null)[] | undefined => {
+      if (!hasRef) return undefined
+      let v: number | null | undefined
+      if (isForecast) v = kind === 'salary' ? emp.actual_salary : emp.actual_cell
+      else v = cellBill.get(emp.id!)
+      if (v == null || v === 0) return [null]
+      const mag = Math.abs(Number(v))
+      refTotal += mag
+      return [-mag]
     }
     const phoneTag = (emp: Employee) =>
       kind === 'cellphone' && cellNo.get(emp.id!)?.length
@@ -422,7 +433,7 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
     }
     rows.push({
       key: `tot_${kind}`, label: totalLabel, display: totals, kind: 'subtotal', readOnly: true,
-      context: kind === 'cellphone' ? [billTotal ? -billTotal : null] : undefined,
+      context: hasRef ? [refTotal ? -refTotal : null] : undefined,
     })
     return rows
   }
@@ -467,7 +478,15 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
       )}
       <div className="space-y-5">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <h3 className="text-sm font-semibold text-sky-950">Salaries by category</h3>
+          <div>
+            <h3 className="text-sm font-semibold text-sky-950">Salaries by category</h3>
+            {isForecast && (
+              <p className="mt-0.5 text-xs text-slate-500">
+                The <b className="text-violet-700">{actualLabel}</b> column is each employee&rsquo;s actual monthly
+                salary (read-only); the forecast months start from it.
+              </p>
+            )}
+          </div>
           {canEdit && (
             <div className="flex flex-wrap items-end gap-2 rounded-lg border border-slate-200 bg-white p-2">
               <span className="pb-1.5 text-xs font-medium text-slate-500">Annual increase</span>
@@ -508,6 +527,8 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
             <MonthGrid
               rows={gridFor('salary', emps, `Total ${cat}`)}
               monthHeaders={monthLabels(cycle.fy_year)}
+              contextHeaders={isForecast ? [actualLabel] : []}
+              contextClasses={isForecast ? [refClass] : []}
               labelHeader="Employee"
               labelWidth="17rem"
               comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'salaries' }}
@@ -522,16 +543,22 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
       </div>
       <div>
         <h3 className="mb-1 text-sm font-semibold text-sky-950">Cell Phones</h3>
-        {billPeriod && (
+        {isForecast ? (
+          <p className="mb-1 text-xs text-slate-500">
+            The <b className="text-violet-700">{actualLabel}</b> column is each employee&rsquo;s actual cell cost that
+            month (read-only) — the forecast months start from it; edit them as needed.
+          </p>
+        ) : billPeriod ? (
           <p className="mb-1 text-xs text-slate-500">
             The <b>{billLabel}</b> column is the actual Vodacom cost (excl. VAT) for that month, matched to each
             employee — for reference while budgeting.
           </p>
-        )}
+        ) : null}
         <MonthGrid
           rows={gridFor('cellphone')}
           monthHeaders={monthLabels(cycle.fy_year)}
-          contextHeaders={billPeriod ? [billLabel] : []}
+          contextHeaders={isForecast ? [actualLabel] : billPeriod ? [billLabel] : []}
+          contextClasses={isForecast ? [refClass] : []}
           labelHeader="Employee"
           labelWidth="17rem"
           comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'cellphones' }}

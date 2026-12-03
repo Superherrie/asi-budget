@@ -90,6 +90,10 @@ export interface Employee {
   title: string
   is_new: boolean
   active: boolean
+  /** Forecast only: latest actual monthly salary / cell cost (positive), for the read-only reference column. */
+  actual_salary?: number | null
+  actual_cell?: number | null
+  actual_period?: string | null
 }
 
 export interface EmployeeLine extends Partial<MonthValues> {

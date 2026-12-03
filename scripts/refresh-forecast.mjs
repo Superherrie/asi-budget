@@ -85,6 +85,8 @@ const periods = [...new Set(pay.map((r) => r.period))].sort()
 const period = periodArg || periods[periods.length - 1]
 if (!periods.includes(period)) { console.error(`Period ${period} not in master. Available: ${periods.slice(-6).join(', ')}`); process.exit(1) }
 const payRows = pay.filter((r) => r.period === period)
+const MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const periodLabel = `${MON3[Number(period.slice(5, 7)) - 1]} ${period.slice(2, 4)}` // "Nov 26"
 
 // ---- reference maps -----------------------------------------------------
 const ccs = await Q('select id, upper(code) code from budget_cost_centres')
@@ -189,5 +191,13 @@ if (zeroLeavers && leavers.length) {
   const ids = leavers.map((l) => l.line_id).join(',')
   await Q(`update budget_employee_lines set ${setRem} where id in (${ids});`)
   console.log(`Zeroed remaining months for ${leavers.length} leavers.`)
+}
+// 4) reference: store the latest actual monthly CTC per employee (shown read-only on the Salaries tab)
+{
+  const vals = [...payByKey.values()].map((p) => `(${p.cc}, '${esc(p.name.toLowerCase())}', ${p.ctc})`).join(',')
+  await Q(`update budget_employees e set actual_salary = v.ctc, actual_period = '${periodLabel}'
+           from (values ${vals}) as v(cc, nm, ctc)
+           where e.cycle_id = ${cycleId} and e.cost_centre_id = v.cc and lower(e.name) = v.nm;`)
+  console.log(`Stored previous-month actual salary (${periodLabel}) for the matched staff.`)
 }
 console.log('\nDone.')

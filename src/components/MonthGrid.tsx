@@ -36,6 +36,8 @@ interface Props {
   monthHeaders: string[]
   /** Headers for leading context columns (e.g. "FY25 Total", "FY26 Total"). */
   contextHeaders?: string[]
+  /** Optional per-context-column classes for the body cells (e.g. a distinct colour for an actuals column). */
+  contextClasses?: string[]
   readOnly?: boolean
   /** Index of the last month of fillBasis that contains actuals (0-11). */
   latestActualIdx?: number
@@ -76,7 +78,7 @@ const labelStyles: Record<GridRowKind, string> = {
 }
 
 export default function MonthGrid({
-  rows, monthHeaders, contextHeaders = [], readOnly = false,
+  rows, monthHeaders, contextHeaders = [], contextClasses = [], readOnly = false,
   latestActualIdx = 11, editFromMonth = 0, hideMonthsBefore = 0, onChange, labelHeader = '', labelWidth = '13rem', toolbarExtra, comments,
 }: Props) {
   const firstCol = Math.min(11, Math.max(0, hideMonthsBefore))
@@ -409,8 +411,8 @@ export default function MonthGrid({
           <thead className="sticky top-0 z-10">
             <tr className="bg-sky-950 text-white">
               <th style={labelCol} className="sticky left-0 z-20 bg-sky-950 px-2 py-1.5 text-left font-medium">{labelHeader}</th>
-              {contextHeaders.map((h) => (
-                <th key={h} className="min-w-16 px-1 py-1.5 text-right font-medium text-sky-300">{h}</th>
+              {contextHeaders.map((h, ci) => (
+                <th key={h} className={`min-w-16 px-1 py-1.5 text-right font-medium ${contextClasses[ci] ? 'text-violet-200' : 'text-sky-300'}`}>{h}</th>
               ))}
               {monthHeaders.map((h, i) => (i < firstCol ? null : (
                 <th key={h} className="min-w-16 px-1 py-1.5 text-right font-medium">{h}</th>
@@ -433,7 +435,7 @@ export default function MonthGrid({
                     {row.label}
                   </td>
                   {Array.from({ length: nCtx }).map((_, ci) => (
-                    <td key={ci} className="num-cell px-1 py-1 text-slate-400">
+                    <td key={ci} className={`num-cell px-1 py-1 ${contextClasses[ci] ?? 'text-slate-400'}`}>
                       {row.context?.[ci] != null ? fmtCell(row.context[ci]) : ''}
                     </td>
                   ))}
