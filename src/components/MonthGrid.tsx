@@ -41,6 +41,8 @@ interface Props {
   latestActualIdx?: number
   /** Months before this index (0-11) are actuals on a forecast — shown read-only. */
   editFromMonth?: number
+  /** Months before this index (0-11) are hidden entirely (forecast detail grids). */
+  hideMonthsBefore?: number
   onChange?: (updates: CellUpdate[]) => void
   labelHeader?: string
   /** Width of the sticky label column (CSS length). Widen it for rich labels. */
@@ -75,8 +77,9 @@ const labelStyles: Record<GridRowKind, string> = {
 
 export default function MonthGrid({
   rows, monthHeaders, contextHeaders = [], readOnly = false,
-  latestActualIdx = 11, editFromMonth = 0, onChange, labelHeader = '', labelWidth = '13rem', toolbarExtra, comments,
+  latestActualIdx = 11, editFromMonth = 0, hideMonthsBefore = 0, onChange, labelHeader = '', labelWidth = '13rem', toolbarExtra, comments,
 }: Props) {
+  const firstCol = Math.min(11, Math.max(0, hideMonthsBefore))
   const labelCol = { width: labelWidth, minWidth: labelWidth, maxWidth: labelWidth }
 
   // ----- per-cell notes -----
@@ -138,8 +141,8 @@ export default function MonthGrid({
   )
   // On a forecast the elapsed months (before editFromMonth) show actuals and are read-only.
   const cellEditable = useCallback(
-    (r: number, c: number) => isEditable(r) && c >= editFromMonth,
-    [isEditable, editFromMonth],
+    (r: number, c: number) => isEditable(r) && c >= Math.max(editFromMonth, firstCol),
+    [isEditable, editFromMonth, firstCol],
   )
 
   const selRect = useMemo(() => {
@@ -173,7 +176,7 @@ export default function MonthGrid({
 
   function moveFocus(r: number, c: number, dr: number, dc: number) {
     let nr = r + dr
-    const nc = Math.min(11, Math.max(0, c + dc))
+    const nc = Math.min(11, Math.max(firstCol, c + dc))
     // skip non-editable rows vertically
     while (nr >= 0 && nr < rows.length && !isEditable(nr)) nr += dr || 1
     if (nr < 0 || nr >= rows.length) nr = r
@@ -255,7 +258,7 @@ export default function MonthGrid({
       const [dr, dc] = nav[e.key]
       if (e.shiftKey && e.key.startsWith('Arrow')) {
         const nr = Math.min(rows.length - 1, Math.max(0, r + dr))
-        const nc = Math.min(11, Math.max(0, c + dc))
+        const nc = Math.min(11, Math.max(firstCol, c + dc))
         setSel({ anchor: sel.anchor, focus: { r: nr, c: nc } })
       } else {
         moveFocus(r, c, dr, dc)
@@ -409,9 +412,9 @@ export default function MonthGrid({
               {contextHeaders.map((h) => (
                 <th key={h} className="min-w-16 px-1 py-1.5 text-right font-medium text-sky-300">{h}</th>
               ))}
-              {monthHeaders.map((h) => (
+              {monthHeaders.map((h, i) => (i < firstCol ? null : (
                 <th key={h} className="min-w-16 px-1 py-1.5 text-right font-medium">{h}</th>
-              ))}
+              )))}
               <th className="min-w-16 px-1 py-1.5 text-right font-medium">Total</th>
             </tr>
           </thead>
@@ -419,7 +422,7 @@ export default function MonthGrid({
             {rows.map((row, r) => {
               const kind = row.kind ?? 'input'
               const vals = row.values ?? row.display ?? null
-              const total = vals ? vals.reduce((s, v) => s + v, 0) : null
+              const total = vals ? vals.reduce((s, v, i) => (i < firstCol ? s : s + v), 0) : null
               const fmtCell = kind === 'pct' ? fmtPct : fmt
               return (
                 <tr key={row.key} className={`border-t border-slate-100 ${rowStyles[kind]}`}>
@@ -435,10 +438,11 @@ export default function MonthGrid({
                     </td>
                   ))}
                   {kind === 'section' ? (
-                    <td colSpan={13} className="px-1 py-1" />
+                    <td colSpan={12 - firstCol + 1} className="px-1 py-1" />
                   ) : (
                     <>
                       {Array.from({ length: 12 }).map((_, c) => {
+                        if (c < firstCol) return null
                         const editable = isEditable(r)
                         const editHere = cellEditable(r, c)
                         const isEditingCell = editing && editing.r === r && editing.c === c

@@ -3,6 +3,7 @@ import MonthGrid, { type CellUpdate, type GridRow } from '../../components/Month
 import { monthLabels } from '../../lib/months'
 import { supabase } from '../../lib/supabase'
 import { monthsOf, monthCols, type BudgetCtx } from '../../hooks/useBudget'
+import { forecastThrough } from '../../lib/forecast'
 import { createSubcontractor, removeSubcontractor } from '../../lib/subcontractors'
 import type { Subcontractor } from '../../lib/types'
 
@@ -20,6 +21,7 @@ const KINDS: { kind: Subcontractor['kind']; label: string }[] = [
 
 export default function SubcontractorsTab({ budget }: { budget: BudgetCtx }) {
   const { cycle, cc, accounts, canEdit, latestActualIdx } = budget
+  const fcN = forecastThrough(cycle)
   const salesAccount = accounts.find((a) => a.input_type === 'revenue')
   const [subs, setSubs] = useState<Subcontractor[]>([])
   const [lines, setLines] = useState<CostLine[]>([])
@@ -185,6 +187,7 @@ export default function SubcontractorsTab({ budget }: { budget: BudgetCtx }) {
             rows={revRows}
             monthHeaders={monthLabels(cycle.fy_year)}
             labelHeader="Subcontractor"
+            hideMonthsBefore={fcN}
             readOnly
           />
         </div>
@@ -198,6 +201,7 @@ export default function SubcontractorsTab({ budget }: { budget: BudgetCtx }) {
         comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'subcontractors' }}
         readOnly={!canEdit}
         latestActualIdx={latestActualIdx}
+        hideMonthsBefore={fcN}
         onChange={onChange}
       />
     </div>

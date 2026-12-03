@@ -3,6 +3,7 @@ import MonthGrid, { type CellUpdate, type GridRow } from '../../components/Month
 import { monthLabels } from '../../lib/months'
 import { supabase } from '../../lib/supabase'
 import { monthsOf, monthCols, type BudgetCtx } from '../../hooks/useBudget'
+import { forecastThrough } from '../../lib/forecast'
 import { fmt, parseAmount } from '../../lib/format'
 import type { Employee, Team } from '../../lib/types'
 
@@ -16,6 +17,7 @@ interface EmpLine {
 
 export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
   const { cycle, cc, accounts, canEdit, latestActualIdx } = budget
+  const fcN = forecastThrough(cycle)
   const salaryAccounts = useMemo(() => accounts.filter((a) => a.input_type === 'salary'), [accounts])
   const cellAccounts = useMemo(() => accounts.filter((a) => a.input_type === 'cellphone'), [accounts])
   const accById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts])
@@ -511,6 +513,7 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
               comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'salaries' }}
               readOnly={!canEdit}
               latestActualIdx={latestActualIdx}
+              hideMonthsBefore={fcN}
               onChange={onChange}
             />
           </div>
@@ -534,6 +537,7 @@ export default function SalariesTab({ budget }: { budget: BudgetCtx }) {
           comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'cellphones' }}
           readOnly={!canEdit}
           latestActualIdx={latestActualIdx}
+          hideMonthsBefore={fcN}
           onChange={onCellChange}
         />
         {unbilled.length > 0 && (

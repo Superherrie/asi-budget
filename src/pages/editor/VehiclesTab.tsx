@@ -3,6 +3,7 @@ import MonthGrid, { type CellUpdate, type GridRow } from '../../components/Month
 import { monthLabels } from '../../lib/months'
 import { supabase } from '../../lib/supabase'
 import { monthsOf, monthCols, type BudgetCtx } from '../../hooks/useBudget'
+import { forecastThrough } from '../../lib/forecast'
 import type { Vehicle } from '../../lib/types'
 
 interface VehLine {
@@ -19,6 +20,7 @@ const costTypeOf = (name: string) => { const p = name.split(' - '); return p.len
 
 export default function VehiclesTab({ budget }: { budget: BudgetCtx }) {
   const { cycle, cc, accounts, canEdit, latestActualIdx } = budget
+  const fcN = forecastThrough(cycle)
   const vehicleAccounts = useMemo(() => accounts.filter((a) => a.input_type === 'vehicle'), [accounts])
   const accById = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts])
   const categories = useMemo(() => {
@@ -258,6 +260,7 @@ export default function VehiclesTab({ budget }: { budget: BudgetCtx }) {
         comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'vehicles' }}
         readOnly={!canEdit}
         latestActualIdx={latestActualIdx}
+        hideMonthsBefore={fcN}
         onChange={onChange}
       />
     </div>

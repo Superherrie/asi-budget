@@ -4,6 +4,7 @@ import { monthLabels } from '../../lib/months'
 import { fmt } from '../../lib/format'
 import { supabase } from '../../lib/supabase'
 import { monthsOf, monthCols, type BudgetCtx } from '../../hooks/useBudget'
+import { forecastThrough } from '../../lib/forecast'
 import { createSubcontractor, removeSubcontractor, setSubcontractorKind } from '../../lib/subcontractors'
 import type { Customer, Subcontractor, Team } from '../../lib/types'
 
@@ -33,6 +34,7 @@ const Z = () => Array(12).fill(0) as number[]
 
 export default function RevenueTab({ budget }: { budget: BudgetCtx }) {
   const { cycle, cc, accounts, canEdit, latestActualIdx } = budget
+  const fcN = forecastThrough(cycle)
   const salesAccount = accounts.find((a) => a.input_type === 'revenue')
   const materialAccount = accounts.find((a) => a.input_type === 'material_pct')
   const [teams, setTeams] = useState<Team[]>([])
@@ -513,6 +515,7 @@ export default function RevenueTab({ budget }: { budget: BudgetCtx }) {
           labelHeader="Team"
           readOnly={!canEdit}
           latestActualIdx={latestActualIdx}
+          hideMonthsBefore={fcN}
           comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'revenue' }}
           onChange={onChangeTeam}
         />
@@ -530,6 +533,7 @@ export default function RevenueTab({ budget }: { budget: BudgetCtx }) {
           labelHeader="Subcontractor"
           readOnly={!canEdit}
           latestActualIdx={latestActualIdx}
+          hideMonthsBefore={fcN}
           comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'revenue_sub' }}
           onChange={onChangeSub}
         />
@@ -552,6 +556,7 @@ export default function RevenueTab({ budget }: { budget: BudgetCtx }) {
           labelHeader="Customer"
           readOnly={!canEdit}
           latestActualIdx={latestActualIdx}
+          hideMonthsBefore={fcN}
           comments={{ cycleId: cycle.id, ccId: cc.id, scope: 'revenue_cust' }}
           onChange={onChangeCust}
         />
