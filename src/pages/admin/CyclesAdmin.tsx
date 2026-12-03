@@ -203,24 +203,29 @@ export default function CyclesAdmin() {
 
       {forecasts.length > 0 && (
         <div className="max-w-xl rounded-lg border border-slate-300 bg-white p-4">
-          <h2 className="mb-1 text-sm font-semibold text-sky-950">Refresh a forecast from the latest payroll</h2>
+          <h2 className="mb-1 text-sm font-semibold text-sky-950">Refresh a forecast from the latest actuals</h2>
           <p className="mb-3 text-xs text-slate-500">
-            Sets the remaining (forecast) months of every matched salary line to the latest monthly CTC from the
-            Payroll master, adds new staff and lists anyone no longer on the payroll. The payroll file lives on the
-            finance PC, so this runs there — in the <code>asi-budget</code> folder, drop <code>--apply</code> for a dry run first:
+            Overwrites the remaining (forecast) months with the latest run-rate: <b>payroll</b> sets each matched
+            salary line to the latest monthly CTC (adds joiners, lists anyone no longer on payroll); <b>fleet</b>
+            sets fuel / maintenance / lease / toll and cell-phones to the latest fleet month. Run on the finance PC
+            in the <code>asi-budget</code> folder — leave off <code>--apply</code> for a dry run first.
           </p>
-          <div className="space-y-2">
+          <div className="space-y-3">
             {forecasts.map((c) => (
               <div key={c.id} className="text-sm">
                 <div className="mb-0.5 text-slate-600">{c.name}{c.status === 'closed' && ' 🔒 (unlock first)'}</div>
                 <code className="block overflow-auto rounded bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100">
                   node scripts/refresh-forecast.mjs {c.id} --apply
                 </code>
+                <code className="mt-1 block overflow-auto rounded bg-slate-900 px-2 py-1 font-mono text-xs text-slate-100">
+                  node scripts/refresh-fleet.mjs {c.id} --apply
+                </code>
               </div>
             ))}
           </div>
           <p className="mt-3 text-xs text-slate-500">
-            Fleet running costs and cell-phones are a separate refresh (next step).
+            Payroll comes from the Payroll app master (a file on the PC); fleet and cell-phones come from the
+            shared database. Surveillance tracking and vehicle card-fees/fines stay as budgeted.
           </p>
         </div>
       )}
